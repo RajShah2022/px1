@@ -10,6 +10,8 @@ import { showSearchPanel, hideSearchPanel, toggleSearchPanel } from './search.js
 import { overlay, openPalette, closePalette } from './palette.js';
 import { moveCursor, moveCol, moveWord, caretToEdge } from './cursor.js';
 import { SEL_KEYS, runSelectionAction, selectAll, clearSelectAll, copySelectAll } from './selbar.js';
+import { startNewFile } from './tree.js';
+import { showPanel } from './panels.js';
 
 import { cycleTheme } from './theme.js';
 import { toggleDiff } from './diff.js';
@@ -22,6 +24,8 @@ import { editAvailable, isDirty, saveBuffer, undo, redo, insertText, insertNewli
 export const SHORTCUTS = [
   [['Mod+K'], 'Quick search / palette'], [['Mod+P'], 'Go to file'],
   [['Mod+Shift+P'], 'Command palette'],
+  // Cmd+N on a Mac, Ctrl+N elsewhere; a Mac also takes Ctrl+N, which is what some users reach for.
+  [isMac ? ['Mod+N', 'Ctrl+N'] : ['Mod+N'], 'New file beside the open file'],
   [['Mod+Shift+F'], 'Search in files'], [['Mod+Shift+R'], 'Refresh workspace'], [['Mod+F'], 'Find in file'],
   [['Mod+G'], 'Go to line'], [['Mod+D'], 'Toggle diff view (git)'], [['Alt+Z'], 'Toggle word wrap'],
   [['Click, then type'], 'Edit the file directly'], [['Mod+S'], 'Save'], [['Mod+Z', 'Mod+Shift+Z'], 'Undo / redo edit'],
@@ -84,6 +88,14 @@ export function initShortcuts() {
       if (!document.body.classList.contains('right-hidden')) { hideSearchPanel(); return; }
       if (S.occ) { S.occ = null; paint(); return; }
       if (inField(document.activeElement)) document.activeElement.blur();
+      return;
+    }
+
+    // New file: Cmd+N or Ctrl+N (Ctrl+N also on a Mac). Browsers reserve some of
+    // these for new windows, so the shortcut only works where the page gets the key.
+    if ((mod || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'n' || e.key === 'N')) {
+      e.preventDefault();
+      newFileBesideCurrent();
       return;
     }
 
@@ -204,4 +216,14 @@ export function initShortcuts() {
   }, { capture: true });
 
 
+}
+
+/* Start a new file in the folder of the open file, or the workspace root when
+   nothing is open. The sidebar is shown first, since the name field lives there. */
+function newFileBesideCurrent() {
+  const d = doc_();
+  const i = d?.path ? d.path.lastIndexOf('/') : -1;
+  const dir = i < 0 ? '' : d.path.slice(0, i);
+  showPanel();
+  startNewFile(dir);
 }
