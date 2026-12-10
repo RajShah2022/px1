@@ -253,3 +253,54 @@ func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) {
 	Evict(srcAbs)
 	writeJSON(w, map[string]any{"ok": true, "path": srcRel, "newPath": dstRel})
 }
+
+type fileCreateReq struct {
+	Path string `json:"path"`
+}
+
+// handleFileCreate makes a new, empty file at path, creating any missing parent
+// folders on the way. It is O_EXCL, so an existing file or folder at the path is
+// refused with a 409 and never truncated or replaced. Creating folders on their
+// own is deliberately not offered: a file is the only thing this endpoint makes.
+func (s *Server) handleFileCreate(w http.ResponseWriter, r *http.Request) {
+	if !localPost(w, r) {
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	if err != nil {
+		fail(w, 400, "failed to read body")
+		return
+	}
+	var req fileCreateReq
+	if err := json.Unmarshal(body, &req); err != nil {
+		fail(w, 400, "invalid JSON: "+err.Error())
+		return
+	}
+	abs, rel, ok := s.writeSafePath(req.Path)
+	if !ok || rel == "" || rel == "." {
+		fail(w, 400, "bad path")
+		return
+	}
+	if abs == s.ix.Root() {
+		fail(w, 400, "bad path")
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if os.IsExist(err) {
+			fail(w, 409, "a file or folder already exists at that path")
+			return
+		}
+		fail(w, 500, err.Error())
+		return
+	}
+	if err := f.Close(); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "path": rel})
+}

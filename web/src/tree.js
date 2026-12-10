@@ -133,12 +133,16 @@ function openTreeMenu(row, x, y) {
   if (!treeMenu) return;
   menuTarget = row;
   treeMenu.replaceChildren();
-  const btn = document.createElement('button');
-  btn.className = 'sel-menu-item';
-  btn.setAttribute('role', 'menuitem');
-  btn.textContent = 'Rename';
-  btn.addEventListener('click', () => { closeTreeMenu(); startRename(row); });
-  treeMenu.append(btn);
+  const item = (label, fn) => {
+    const btn = document.createElement('button');
+    btn.className = 'sel-menu-item';
+    btn.setAttribute('role', 'menuitem');
+    btn.textContent = label;
+    btn.addEventListener('click', () => { closeTreeMenu(); fn(); });
+    treeMenu.append(btn);
+  };
+  item('New file', () => startNewFile(parentDirOf(row)));
+  item('Rename', () => startRename(row));
   treeMenu.hidden = false;
   const w = treeMenu.offsetWidth, h = treeMenu.offsetHeight;
   treeMenu.style.left = Math.max(4, x + w > innerWidth - 4 ? x - w : x) + 'px';
@@ -147,6 +151,70 @@ function openTreeMenu(row, x, y) {
 
 function rowPath(row) {
   return row.dataset.file ?? row.dataset.dir;
+}
+
+/* The folder a new file made from this row should land in: the folder itself
+   for a folder row, the containing folder for a file row. */
+function parentDirOf(row) {
+  if (row.dataset.dir !== undefined) return row.dataset.dir;
+  const p = row.dataset.file || '';
+  const i = p.lastIndexOf('/');
+  return i < 0 ? '' : p.slice(0, i);
+}
+
+/* New file: an inline name field at the top of the target folder, the same
+   way rename swaps one in. Enter creates the file (folders are made as needed
+   for a typed folder/name.ext) and opens it; Escape or clicking away cancels,
+   so a stray click never leaves an empty file behind. */
+export async function startNewFile(dir) {
+  if (dir) await revealDir(dir);
+  const container = dir
+    ? treeEl.querySelector('[data-kids="' + CSS.escape(dir) + '"]')
+    : treeEl;
+  if (!container) return;
+  container.querySelector(':scope > .tr-new')?.remove();
+
+  const row = document.createElement('div');
+  row.className = 'tr file tr-new';
+  const depth = dir ? dir.split('/').length : 0;
+  row.style.paddingLeft = (8 + depth * 12 + 12) + 'px';
+  const input = document.createElement('input');
+  input.className = 'tr-rename-input';
+  input.placeholder = 'name.ext or folder/name.ext';
+  input.setAttribute('aria-label', 'New file in ' + (dir || 'workspace root'));
+  row.append(input);
+  container.prepend(row);
+  input.focus();
+
+  let busy = false;
+  let done = false;
+  const cancel = () => { if (!done) { done = true; row.remove(); } };
+  const commit = async () => {
+    if (busy || done) return;
+    const name = input.value.trim().replace(/^\/+/, '');
+    if (!name) { cancel(); return; }
+    const path = dir ? dir + '/' + name : name;
+    busy = true;
+    try {
+      await apiPostJson('/api/file/create', { path });
+      done = true;
+      row.remove();
+      showToast('✓', 'Created ' + path);
+      await reindexWorkspace();
+      await openFile(path);
+    } catch (e) {
+      busy = false;
+      showToast('!', 'Create failed: ' + e.message);
+      input.focus();
+    }
+  };
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    e.stopPropagation();
+  });
+  input.addEventListener('blur', () => { if (!busy) cancel(); });
+  input.addEventListener('click', e => e.stopPropagation());
 }
 
 function startRename(row) {
@@ -196,6 +264,8 @@ function startRename(row) {
 }
 
 export function initTree() {
+  $('#btn-newfile')?.addEventListener('click', () => startNewFile(''));
+
   // "Changed only" filter: hide clean files and known-clean folders (CSS-driven).
   $('#btn-changed')?.addEventListener('click', e => {
     const on = treeEl.classList.toggle('changed-only');

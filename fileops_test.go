@@ -249,3 +249,60 @@ func TestHighlightRequiresLocalPost(t *testing.T) {
 		t.Fatalf("status %d, want 405 (%v)", code, body)
 	}
 }
+
+func TestFileCreateMakesEmptyFileAndParents(t *testing.T) {
+	s, root := newTestServer(t)
+	code, body := postJSON(t, s, "/api/file/create", map[string]any{"path": "notes/todo.md"})
+	if code != 200 {
+		t.Fatalf("create status %d (%v)", code, body)
+	}
+	if body["path"] != "notes/todo.md" {
+		t.Fatalf("create path = %v", body["path"])
+	}
+	st, err := os.Stat(filepath.Join(root, "notes", "todo.md"))
+	if err != nil {
+		t.Fatalf("created file missing: %v", err)
+	}
+	if !st.Mode().IsRegular() || st.Size() != 0 {
+		t.Fatalf("created file mode=%v size=%d, want empty regular file", st.Mode(), st.Size())
+	}
+}
+
+func TestFileCreateRefusesExistingPath(t *testing.T) {
+	s, root := newTestServer(t)
+	before, err := os.ReadFile(filepath.Join(root, "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := postJSON(t, s, "/api/file/create", map[string]any{"path": "main.go"})
+	if code != 409 {
+		t.Fatalf("status %d, want 409 (%v)", code, body)
+	}
+	after, _ := os.ReadFile(filepath.Join(root, "main.go"))
+	if string(after) != string(before) {
+		t.Fatalf("existing file was modified by create")
+	}
+	// A folder at the path is also refused, not replaced.
+	code, _ = postJSON(t, s, "/api/file/create", map[string]any{"path": "sub"})
+	if code != 409 {
+		t.Fatalf("folder collision status %d, want 409", code)
+	}
+}
+
+func TestFileCreateRejectsBadPaths(t *testing.T) {
+	s, _ := newTestServer(t)
+	for _, p := range []string{"", ".", "/", "../outside.go", "a/../../outside.go"} {
+		code, body := postJSON(t, s, "/api/file/create", map[string]any{"path": p})
+		if code != 400 {
+			t.Errorf("path %q: status %d, want 400 (%v)", p, code, body)
+		}
+	}
+}
+
+func TestFileCreateRequiresLocalPost(t *testing.T) {
+	s, _ := newTestServer(t)
+	code, body := get(t, s, "/api/file/create?path=new.go")
+	if code != 405 {
+		t.Fatalf("status %d, want 405 (%v)", code, body)
+	}
+}
