@@ -28,7 +28,7 @@ curl -fsSL https://px1.pranitpatil.com/install.sh | sh
 Requires Go 1.24+. No npm, node, CGO, or external dependencies:
 
 ```bash
-git clone https://github.com/programmerpranit/px1.git
+git clone https://github.com/RajShah2022/px1.git
 cd px1
 make build
 install -d ~/.local/bin && install px1 ~/.local/bin/
@@ -49,6 +49,7 @@ make dist
 - **Rich Syntax Highlighting**: Native tokenization for ~280 languages via Chroma with windowed rendering.
 - **Git Awareness & Visual Diffs**: Status badges (`M`, `A`, `D`, `U`, `R`), dirty folder ancestry propagation, changed-files filter, and side-by-side diffs vs `HEAD` (`Cmd/Ctrl+D`).
 - **Direct Editing**: Click into an open file and type — no separate edit mode. `Mod+S` to save, with a conflict check against concurrent on-disk changes.
+- **Create, Rename, Delete Files**: Make a new file from the Files panel's **+** button, the tree's right-click menu, or `Alt+N`; rename or delete from the same menu.
 - **Git Staging, VS Code-Style**: A Source Control panel lists staged and unstaged changes separately; stage, unstage, and commit without leaving the browser, with a commit-message generator built in.
 - **Custom Themes**: 14 built-in themes (GitHub Dark, Tokyo Night, Catppuccin, Dracula, Gruvbox, Nord, Solarized, and more).
 - **Virtual DOM / Zero Overhead**: Opening a 400,000-line file costs the same as a 10-line file; only visible rows are mounted. Reclaims memory after 15 seconds of inactivity.
@@ -57,6 +58,12 @@ make dist
 ## Editing Files Directly
 
 px1 edits files itself: click into an open file and type. There is no separate edit mode — `Mod+S` saves, `Mod+Z` / `Mod+Shift+Z` undo/redo. A save is refused (409, with the current on-disk content returned) if the file changed on disk since it was opened, so a concurrent edit from elsewhere is never silently overwritten.
+
+## Creating, Renaming and Deleting Files
+
+- **New file**: click **+** at the top of the Files panel, right-click a folder or file and choose **New file**, or press `Alt+N` to start one beside the open file. Type a name, or a path such as `folder/name.ext`, and press Enter; missing folders are created, existing files are never overwritten, and the new file opens straight away. (`Cmd/Ctrl+N` is also handled, but most browsers keep it for a new window.)
+- **Rename or move**: right-click and choose **Rename**, then type a new name, or a path in another folder to move it.
+- **Delete**: right-click and choose **Delete**. px1 asks first, naming the file or folder (a folder is deleted with everything in it) and any unsaved edits that would be lost, then closes any tabs open on it. There is no undo, though git can restore a tracked file.
 
 ## Git: Stage, Unstage, Commit
 
@@ -250,7 +257,7 @@ Contributions that keep px1 fast, minimal, and dependable are welcome. Please re
 
 1. Clone the repository:
   ```bash
-  git clone https://github.com/programmerpranit/px1.git
+  git clone https://github.com/RajShah2022/px1.git
   cd px1
   ```
 1. Run tests:
@@ -274,7 +281,7 @@ For comprehensive technical deep-dives into the architecture, indexing, virtuali
 
 - `main.go` / `ui.go`: CLI entrypoint, flag parsing, signal management, Ape terminal experience.
 - `server.go`: HTTP routes, JSON API, gzip compression, and embedded asset serving.
-- `fileops.go`: Direct file save/rename, gated by same-origin `localPost` and an optimistic-concurrency check.
+- `fileops.go`: Direct file save, rename, create and delete, gated by same-origin `localPost`; saves also get an optimistic-concurrency check.
 - `index.go`: Concurrently walks workspace, honors `.gitignore` (ignored files stay visible but dimmed in the explorer, and are never indexed or searched), builds in-memory path and trie structures in milliseconds.
 - `search.go` / `fuzzy.go`: High-performance substring and fuzzy file/symbol matching algorithms.
 - `git.go`: Status, diff, staging, unstaging, and committing via porcelain `git`.

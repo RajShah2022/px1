@@ -1,6 +1,6 @@
 // web/src/tree.js
 import { $, $$, esc, api, S, apiPostJson } from './state.js';
-import { openFile } from './tabs.js';
+import { openFile, closeTab } from './tabs.js';
 import { showToast } from './ui.js';
 import { reindexWorkspace } from './panels.js';
 
@@ -117,7 +117,7 @@ export async function revealFile(path) {
   }
 }
 
-/* ---------- rename: right-click a row for a one-item menu, or Enter/Esc an
+/* ---------- rename: right-click a row for its menu (new file, rename, delete), or Enter/Esc an
    inline text field swapped in for the row's name. Move is just a rename to
    a path in a different directory, typed the same way. ---------- */
 
@@ -143,6 +143,7 @@ function openTreeMenu(row, x, y) {
   };
   item('New file', () => startNewFile(parentDirOf(row)));
   item('Rename', () => startRename(row));
+  item('Delete', () => deleteRow(row));
   treeMenu.hidden = false;
   const w = treeMenu.offsetWidth, h = treeMenu.offsetHeight;
   treeMenu.style.left = Math.max(4, x + w > innerWidth - 4 ? x - w : x) + 'px';
@@ -261,6 +262,43 @@ function startRename(row) {
   });
   input.addEventListener('blur', () => finish(true));
   input.addEventListener('click', e => e.stopPropagation());
+}
+
+/* Delete: ask first, naming the file or folder and any unsaved edits that would
+   be lost, then remove it on disk and close any tabs open on it. There is no
+   undo, so the question says so; git can still restore a tracked file. */
+async function deleteRow(row) {
+  const path = rowPath(row);
+  if (!path) return;
+  const isDir = row.dataset.dir !== undefined;
+  const inside = p => p === path || (isDir && p.startsWith(path + '/'));
+  const affected = S.tabs.filter(t => t.path && inside(t.path));
+  const unsaved = affected.filter(t => t.buf?.dirty).map(t => t.path);
+  let q = isDir
+    ? 'Delete the folder ' + path + ' and everything in it?'
+    : 'Delete ' + path + '?';
+  if (unsaved.length) q += '\n\nUnsaved changes will be lost in: ' + unsaved.join(', ');
+  q += '\n\nThis cannot be undone.';
+  if (!confirm(q)) return;
+  try {
+    await apiPostJson('/api/file/delete', { path });
+  } catch (e) {
+    showToast('!', 'Delete failed: ' + e.message);
+    return;
+  }
+  for (let i = S.tabs.length - 1; i >= 0; i--) {
+    const t = S.tabs[i];
+    if (t.path && inside(t.path)) {
+      if (t.buf) t.buf.dirty = false; // already confirmed above
+      closeTab(i);
+    }
+  }
+  if (isDir) {
+    for (const d of Array.from(openDirs)) if (inside(d)) openDirs.delete(d);
+    try { sessionStorage.setItem('px1.openDirs', JSON.stringify(Array.from(openDirs))); } catch {}
+  }
+  showToast('✓', 'Deleted ' + path);
+  await reindexWorkspace();
 }
 
 export function initTree() {

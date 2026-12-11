@@ -988,6 +988,7 @@
     };
     item("New file", () => startNewFile(parentDirOf(row)));
     item("Rename", () => startRename(row));
+    item("Delete", () => deleteRow(row));
     treeMenu.hidden = false;
     const { offsetWidth: w, offsetHeight: h } = treeMenu;
     treeMenu.style.left = Math.max(4, x + w > innerWidth - 4 ? x - w : x) + "px";
@@ -1122,6 +1123,49 @@
     });
     input.addEventListener("blur", () => finish(true));
     input.addEventListener("click", (e) => e.stopPropagation());
+  }
+  async function deleteRow(row) {
+    const path = rowPath(row);
+    if (!path)
+      return;
+    const isDir = row.dataset.dir !== undefined;
+    const inside = (p) => p === path || isDir && p.startsWith(path + "/");
+    const affected = S.tabs.filter((t) => t.path && inside(t.path));
+    const unsaved = affected.filter((t) => t.buf?.dirty).map((t) => t.path);
+    let q = isDir ? "Delete the folder " + path + " and everything in it?" : "Delete " + path + "?";
+    if (unsaved.length)
+      q += `
+
+Unsaved changes will be lost in: ` + unsaved.join(", ");
+    q += `
+
+This cannot be undone.`;
+    if (!confirm(q))
+      return;
+    try {
+      await apiPostJson("/api/file/delete", { path });
+    } catch (e) {
+      showToast("!", "Delete failed: " + e.message);
+      return;
+    }
+    for (let i = S.tabs.length - 1;i >= 0; i--) {
+      const t = S.tabs[i];
+      if (t.path && inside(t.path)) {
+        if (t.buf)
+          t.buf.dirty = false;
+        closeTab(i);
+      }
+    }
+    if (isDir) {
+      for (const d of Array.from(openDirs))
+        if (inside(d))
+          openDirs.delete(d);
+      try {
+        sessionStorage.setItem("px1.openDirs", JSON.stringify(Array.from(openDirs)));
+      } catch {}
+    }
+    showToast("✓", "Deleted " + path);
+    await reindexWorkspace();
   }
   function initTree() {
     $("#btn-newfile")?.addEventListener("click", () => startNewFile(""));
@@ -3240,7 +3284,7 @@
     [["Mod+K"], "Quick search / palette"],
     [["Mod+P"], "Go to file"],
     [["Mod+Shift+P"], "Command palette"],
-    [isMac ? ["Mod+N", "Ctrl+N"] : ["Mod+N"], "New file beside the open file"],
+    [["Alt+N"], "New file beside the open file"],
     [["Mod+Shift+F"], "Search in files"],
     [["Mod+Shift+R"], "Refresh workspace"],
     [["Mod+F"], "Find in file"],
@@ -3337,7 +3381,7 @@
           document.activeElement.blur();
         return;
       }
-      if ((mod || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "n" || e.key === "N")) {
+      if (e.altKey && !mod && !e.ctrlKey && !e.shiftKey && e.code === "KeyN" && !inField(document.activeElement) || (mod || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "n" || e.key === "N")) {
         e.preventDefault();
         newFileBesideCurrent();
         return;

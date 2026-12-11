@@ -18,6 +18,10 @@ px1's file explorer eliminates unnecessary clicks by automatically collapsing si
 - **Git Status Decorators**: Files with unstaged or staged modifications display color-coded status badges (`M`, `A`, `D`, `U`, `R`), with dirty status propagating up parent directory branches.
 - **Gitignore Awareness & Dimming**: Files and folders ignored by `.gitignore` rules (such as `dist/`, `build/`, `vendor/`, `node_modules`) are visually dimmed in the tree and excluded from background search indexes.
 - **Auto-Reveal Active File**: Opening a file via fuzzy search (`Cmd/Ctrl+P`) automatically scrolls the sidebar tree to reveal and highlight the active file.
+- **Create, Rename and Delete Files**:
+  - **New file**: the **+** button at the top of the Files panel, **New file** in the right-click menu, or `Alt+N` (beside the open file). Type `name.ext` or `folder/name.ext`; missing folders are created, existing files are never overwritten, and the file opens straight away.
+  - **Rename / move**: **Rename** in the right-click menu; type a path in another folder to move the file.
+  - **Delete**: **Delete** in the right-click menu. px1 asks first, naming the file or folder and any unsaved edits that would be lost; a folder is deleted with everything in it, and tabs open on it are closed. There is no undo.
 - **Collapsible Sidebar (`Cmd/Ctrl+B`)**: Quickly toggle the entire file explorer sidebar on or off to maximize reading space for wide diffs or code inspection.
 - **Multi-Tab Document Bar**:
   - Open multiple files side-by-side as tabs.
@@ -45,6 +49,8 @@ On laptops or split-screen terminal workflows:
 | Shortcut | Context | Action |
 | :--- | :--- | :--- |
 | `Cmd/Ctrl+B` | Global | Toggle File Explorer Sidebar |
+| `Alt+N` | Global | New File Beside the Open File |
+| Right-click a row | File Tree | New File / Rename / Delete |
 | `Alt+W` | Tab Bar | Close Active Tab |
 | `Ctrl+Tab` | Tab Bar | Switch to Next Tab |
 | `Alt+1` … `Alt+9` | Tab Bar | Switch to Tab by Position |

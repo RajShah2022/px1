@@ -304,3 +304,80 @@ func (s *Server) handleFileCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{"ok": true, "path": rel})
 }
+
+type fileDeleteReq struct {
+	Path string `json:"path"`
+}
+
+// handleFileDelete removes a file, or a folder and everything in it, from the
+// workspace. The UI asks the user to confirm first; this endpoint only checks
+// that the path is inside the workspace and is not the workspace root. A
+// symlink is removed as a link: its target is never touched, and RemoveAll
+// does not follow symlinks inside a folder either.
+func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
+	if !localPost(w, r) {
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	if err != nil {
+		fail(w, 400, "failed to read body")
+		return
+	}
+	var req fileDeleteReq
+	if err := json.Unmarshal(body, &req); err != nil {
+		fail(w, 400, "invalid JSON: "+err.Error())
+		return
+	}
+	abs, rel, ok := s.deleteSafePath(req.Path)
+	if !ok {
+		fail(w, 400, "bad path")
+		return
+	}
+	st, err := os.Lstat(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			fail(w, 404, "no file or folder at that path")
+			return
+		}
+		fail(w, 500, err.Error())
+		return
+	}
+	dir := st.IsDir()
+	if dir {
+		err = os.RemoveAll(abs)
+		EvictAll()
+	} else {
+		err = os.Remove(abs)
+		Evict(abs)
+	}
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "path": rel, "dir": dir})
+}
+
+// deleteSafePath is the guard for a delete. writeSafePath resolves the path
+// itself, which would refuse to delete a symlink that points outside the
+// workspace even though removing the link never touches its target. A delete
+// only needs the folder holding the entry to be inside the workspace, so this
+// checks the lexical path and then the resolved parent folder. The workspace
+// root itself is never deletable.
+func (s *Server) deleteSafePath(rel string) (abs, out string, ok bool) {
+	abs, out, ok = s.safePath(rel)
+	if !ok || out == "" || out == "." || abs == s.ix.Root() {
+		return "", "", false
+	}
+	root, err := filepath.EvalSymlinks(s.ix.Root())
+	if err != nil {
+		return "", "", false
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return "", "", false
+	}
+	if parent != root && !hasPathPrefix(parent, root) {
+		return "", "", false
+	}
+	return abs, out, true
+}

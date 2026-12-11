@@ -306,3 +306,116 @@ func TestFileCreateRequiresLocalPost(t *testing.T) {
 		t.Fatalf("status %d, want 405 (%v)", code, body)
 	}
 }
+
+func TestFileDeleteRemovesFile(t *testing.T) {
+	s, root := newTestServer(t)
+	code, body := postJSON(t, s, "/api/file/delete", map[string]any{"path": "greet.go"})
+	if code != 200 {
+		t.Fatalf("delete status %d (%v)", code, body)
+	}
+	if body["dir"] != false {
+		t.Fatalf("dir = %v, want false", body["dir"])
+	}
+	if _, err := os.Stat(filepath.Join(root, "greet.go")); !os.IsNotExist(err) {
+		t.Fatalf("file still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "main.go")); err != nil {
+		t.Fatalf("unrelated file removed: %v", err)
+	}
+}
+
+func TestFileDeleteRemovesFolderAndContents(t *testing.T) {
+	s, root := newTestServer(t)
+	code, body := postJSON(t, s, "/api/file/delete", map[string]any{"path": "sub"})
+	if code != 200 {
+		t.Fatalf("delete status %d (%v)", code, body)
+	}
+	if body["dir"] != true {
+		t.Fatalf("dir = %v, want true", body["dir"])
+	}
+	if _, err := os.Stat(filepath.Join(root, "sub")); !os.IsNotExist(err) {
+		t.Fatalf("folder still there: %v", err)
+	}
+}
+
+func TestFileDeleteMissingPathIs404(t *testing.T) {
+	s, _ := newTestServer(t)
+	code, body := postJSON(t, s, "/api/file/delete", map[string]any{"path": "nope.go"})
+	if code != 404 {
+		t.Fatalf("status %d, want 404 (%v)", code, body)
+	}
+}
+
+func TestFileDeleteRejectsBadPaths(t *testing.T) {
+	s, root := newTestServer(t)
+	outside := filepath.Join(filepath.Dir(root), "outside-delete.txt")
+	if err := os.WriteFile(outside, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(outside) })
+	for _, p := range []string{"", ".", "/", "../outside-delete.txt", "sub/../../outside-delete.txt"} {
+		code, body := postJSON(t, s, "/api/file/delete", map[string]any{"path": p})
+		if code != 400 {
+			t.Errorf("path %q: status %d, want 400 (%v)", p, code, body)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("file outside the workspace was removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "main.go")); err != nil {
+		t.Fatalf("workspace file removed by a rejected request: %v", err)
+	}
+}
+
+func TestFileDeleteRemovesSymlinkNotTarget(t *testing.T) {
+	s, root := newTestServer(t)
+	outsideDir := t.TempDir()
+	target := filepath.Join(outsideDir, "keep.txt")
+	if err := os.WriteFile(target, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "sub", "link.txt")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	code, body := postJSON(t, s, "/api/file/delete", map[string]any{"path": "sub/link.txt"})
+	if code != 200 {
+		t.Fatalf("delete status %d (%v)", code, body)
+	}
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		t.Fatalf("symlink still there: %v", err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("symlink target was removed: %v", err)
+	}
+}
+
+func TestFileDeleteRequiresLocalPost(t *testing.T) {
+	s, root := newTestServer(t)
+	code, body := get(t, s, "/api/file/delete?path=main.go")
+	if code != 405 {
+		t.Fatalf("status %d, want 405 (%v)", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(root, "main.go")); err != nil {
+		t.Fatalf("file removed by a GET: %v", err)
+	}
+}
+
+func TestFileDeleteRefusesPathThroughSymlinkedFolder(t *testing.T) {
+	s, root := newTestServer(t)
+	outsideDir := t.TempDir()
+	target := filepath.Join(outsideDir, "keep.txt")
+	if err := os.WriteFile(target, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideDir, filepath.Join(root, "ext")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	code, body := postJSON(t, s, "/api/file/delete", map[string]any{"path": "ext/keep.txt"})
+	if code != 400 {
+		t.Fatalf("status %d, want 400 (%v)", code, body)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("file outside the workspace was removed: %v", err)
+	}
+}

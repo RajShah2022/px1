@@ -34,7 +34,7 @@ There is no separate lint step; `go vet ./...` and `gofmt` are the baseline. No 
 
 **Frontend build pipeline**: `web/src/*.js` are ES module sources — never edit `web/app.js` directly, it's generated. `scripts/build-web.js` bundles the modules into `web/app.js` only; run `make web` (or `node ./scripts/build-web.js`) after any `web/src/` change, or use `-dev web` while iterating. `web/style.css` is a plain static source file (edit it directly) served as-is at `/static/style.css`; theme files (`web/themes/*.css`) are joined into a separate `/static/themes.css` at request time by `handleThemes` in `server.go`, not at build time and not into `style.css`.
 
-**One narrow write path.** `handleFileSave`/`handleFileRename` in `fileops.go` are the only two places px1 touches disk, gated by `localPost` (same-origin POST only, in `server.go`) and an optimistic-concurrency check against the file's mtime/size (a stale save is refused with a 409 and the current on-disk content, surfaced in the UI as a conflict banner). Any new disk-writing endpoint (e.g. git stage/unstage/commit in `git.go`, commit-message generation in `commitmsg.go`) follows the same `localPost` gating pattern.
+**One narrow write path.** `handleFileSave`/`handleFileRename`/`handleFileCreate`/`handleFileDelete` in `fileops.go` are the only places px1 touches disk, gated by `localPost` (same-origin POST only, in `server.go`); saves also get an optimistic-concurrency check against the file's mtime/size (a stale save is refused with a 409 and the current on-disk content, surfaced in the UI as a conflict banner). Any new disk-writing endpoint (e.g. git stage/unstage/commit in `git.go`, commit-message generation in `commitmsg.go`) follows the same `localPost` gating pattern.
 
 **Backend module map** (each is a distinct concern, minimal cross-coupling):
 - `index.go` / `ignore.go` — workspace file tree walk and gitignore-aware filtering, built asynchronously on startup with bounded concurrency (`NumCPU * 4`).
@@ -43,7 +43,7 @@ There is no separate lint step; `go vet ./...` and `gofmt` are the baseline. No 
 - `highlight.go` — syntax highlighting via Chroma, windowed in chunks (`hlChunk = 1000`) so opening a huge file costs the same as a small one.
 - `git.go` — git status (staged/unstaged split via porcelain v2 `XY` codes), diff (staged vs. unstaged variants), stage/unstage/commit/push, ahead/behind sync status vs. the upstream branch (`gitSyncStatus`). Unstaging in a repo with no commits yet falls back to `git rm --cached` (no HEAD to reset against).
 - `commitmsg.go` — commit-message generation; shells out to the `claude` CLI on staged changes if present on `PATH`, fails quietly otherwise. This is the one intentional runtime-dependency exception to the otherwise-zero-runtime-dependency design.
-- `fileops.go` — file read/save/rename (the narrow write path above).
+- `fileops.go` — file read/save/rename/create/delete (the narrow write path above). Delete uses `deleteSafePath`, which checks the resolved parent folder rather than the entry itself, so a symlink is removed as a link and its target is never touched.
 - `server.go` — HTTP routes (`/api/*`) and static asset serving; `localPost` CSRF-style guard for mutating endpoints.
 
 **Frontend module map** (`web/src/`, bundled by `scripts/build-web.js`):

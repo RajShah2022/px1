@@ -24,8 +24,9 @@ import { editAvailable, isDirty, saveBuffer, undo, redo, insertText, insertNewli
 export const SHORTCUTS = [
   [['Mod+K'], 'Quick search / palette'], [['Mod+P'], 'Go to file'],
   [['Mod+Shift+P'], 'Command palette'],
-  // Cmd+N on a Mac, Ctrl+N elsewhere; a Mac also takes Ctrl+N, which is what some users reach for.
-  [isMac ? ['Mod+N', 'Ctrl+N'] : ['Mod+N'], 'New file beside the open file'],
+  // Alt+N is the one browsers let through. Chrome, Edge and Firefox keep Ctrl+N
+  // and Cmd+N for a new window, so those only reach px1 in an app-style window.
+  [['Alt+N'], 'New file beside the open file'],
   [['Mod+Shift+F'], 'Search in files'], [['Mod+Shift+R'], 'Refresh workspace'], [['Mod+F'], 'Find in file'],
   [['Mod+G'], 'Go to line'], [['Mod+D'], 'Toggle diff view (git)'], [['Alt+Z'], 'Toggle word wrap'],
   [['Click, then type'], 'Edit the file directly'], [['Mod+S'], 'Save'], [['Mod+Z', 'Mod+Shift+Z'], 'Undo / redo edit'],
@@ -91,9 +92,12 @@ export function initShortcuts() {
       return;
     }
 
-    // New file: Cmd+N or Ctrl+N (Ctrl+N also on a Mac). Browsers reserve some of
-    // these for new windows, so the shortcut only works where the page gets the key.
-    if ((mod || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'n' || e.key === 'N')) {
+    // New file: Alt+N everywhere (matched on e.code, since Option+N on a Mac
+    // types a dead key). Cmd+N / Ctrl+N are still handled for the rare window
+    // that passes them through, but browser tabs keep them for a new window.
+    // Alt+N is skipped in text fields, where Option+N on a Mac starts ñ.
+    if ((e.altKey && !mod && !e.ctrlKey && !e.shiftKey && e.code === 'KeyN' && !inField(document.activeElement)) ||
+        ((mod || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'n' || e.key === 'N'))) {
       e.preventDefault();
       newFileBesideCurrent();
       return;

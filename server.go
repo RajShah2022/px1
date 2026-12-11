@@ -65,6 +65,7 @@ func NewServer(ix *Index) *Server {
 	s.mux.HandleFunc("/api/file/save", s.handleFileSave)
 	s.mux.HandleFunc("/api/file/rename", s.handleFileRename)
 	s.mux.HandleFunc("/api/file/create", s.handleFileCreate)
+	s.mux.HandleFunc("/api/file/delete", s.handleFileDelete)
 	s.mux.HandleFunc("/api/highlight", s.handleHighlight)
 	s.mux.HandleFunc("/api/git/status", s.handleGitStatus)
 	s.mux.HandleFunc("/api/git/diff", s.handleGitDiffScoped)
